@@ -1,0 +1,30 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="WebDeck" Manufacturer="Jirkas-prog" Version="$(var.Version)"
+           UpgradeCode="092E085C-4E58-47DB-9595-32861BB45552" Scope="perUser"
+           Language="1033" Codepage="1250" InstallerVersion="500">
+    <MajorUpgrade IgnoreLanguage="yes" DowngradeErrorMessage="A newer version of WebDeck is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Icon Id="App.ico" SourceFile="build\app.ico" />
+    <Property Id="ARPPRODUCTICON" Value="App.ico" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="Programs" Name="Programs">
+        <Directory Id="INSTALLDIR" Name="WebDeck">
+          <Component Id="App" Guid="0EFF7513-03CA-4090-BEC7-4A41FEBECB4C">
+            <RegistryValue Root="HKCU" Key="Software\WebDeck" Name="Version"
+                           Type="string" Value="$(var.Version)" KeyPath="yes" />
+            <File Id="WebDeckExe" Name="WebDeck.exe" Source="dist\WebDeck.exe" />
+            <File Id="Loader" Name="WebView2Loader.dll" Source="dist\WebView2Loader.dll" />
+            <File Id="UserGuide" Name="USER-GUIDE.md" Source="dist\USER-GUIDE.md" />
+            <File Id="ThirdParty" Name="THIRD-PARTY.txt" Source="dist\THIRD-PARTY.txt" />
+            <File Id="RustNotices" Name="COPYRIGHT-library.html" Source="dist\COPYRIGHT-library.html" />
+            <Shortcut Id="StartLink" Directory="ProgramMenuFolder" Name="WebDeck"
+                      Target="[#WebDeckExe]" WorkingDirectory="INSTALLDIR" Icon="App.ico" />
+            <RemoveFolder Id="RemoveApp" Directory="INSTALLDIR" On="uninstall" />
+          </Component>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+    <Feature Id="Main"><ComponentRef Id="App" /></Feature>
+  </Package>
+</Wix>
