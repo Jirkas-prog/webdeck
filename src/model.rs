@@ -62,10 +62,30 @@ impl Project {
         v
     }
 }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Theme {
+    Light,
+    Dark,
+    #[default]
+    #[serde(other)]
+    System,
+}
+impl Theme {
+    pub fn dark(self, system_dark: bool) -> bool {
+        match self {
+            Self::Light => false,
+            Self::Dark => true,
+            Self::System => system_dark,
+        }
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct Config {
     pub lang: String,
+    pub theme: Theme,
     pub projects: Vec<Project>,
     pub git: String,
     pub node: String,
@@ -149,7 +169,7 @@ impl Config {
         Ok(())
     }
     pub fn state(&self) -> Value {
-        json!({"type":"config","lang":self.lang,"node":self.node,"git":self.git,"favorites":self.favorites,"projects":self.projects.iter().map(Project::info).collect::<Vec<_>>()})
+        json!({"type":"config","lang":self.lang,"theme":self.theme,"node":self.node,"git":self.git,"favorites":self.favorites,"projects":self.projects.iter().map(Project::info).collect::<Vec<_>>()})
     }
 }
 pub fn tool(name: &str, chosen: &str) -> Result<PathBuf> {
@@ -357,7 +377,13 @@ mod tests {
     }
     #[test]
     fn favorites_persist_in_their_own_project() {
+        for dark in [true, false] {
+            assert_eq!(Theme::System.dark(dark), dark);
+            assert!(Theme::Dark.dark(dark));
+            assert!(!Theme::Light.dark(dark));
+        }
         let mut cfg:Config=serde_json::from_str(r#"{"lang":"cs","projects":[{"id":42,"root":"C:/test","port":8080,"name":"Old","path":"/"}]}"#).unwrap();
+        assert_eq!(cfg.theme, Theme::System);
         let hash = "b".repeat(40);
         assert!(cfg.favorites.is_empty());
         assert!(cfg.set_favorite(42, "HEAD", true).is_err());
@@ -373,6 +399,7 @@ mod tests {
     fn data_roundtrip() {
         let mut c = Config {
             lang: "en".into(),
+            theme: Theme::Dark,
             ..Default::default()
         };
         let mut p = Project {
@@ -387,6 +414,7 @@ mod tests {
         let next: Config = serde_json::from_slice(&serde_json::to_vec(&c).unwrap()).unwrap();
         assert_eq!(next.projects[0].name, "Žlutý web");
         assert_eq!(next.lang, "en");
+        assert_eq!(next.theme, Theme::Dark);
         p.path = "//bad".into();
         assert!(p.check().is_err());
     }

@@ -1,5 +1,9 @@
 # WebDeck user guide
 
+## Appearance
+
+Open **Settings → Appearance**, choose **System** (default), **Light** or **Dark blue**, then select **Save**. System tracks Windows while WebDeck is open. The selection applies to the library, preview controls, timeline and dialogs. Website colors and captured images stay unchanged.
+
 ## Set up once
 
 WebDeck runs on x64 Windows. It uses Microsoft Edge WebView2 to display both the project library and a local website.

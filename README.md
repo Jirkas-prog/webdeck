@@ -2,9 +2,15 @@
 
 Run local websites and browse their Git history in one Windows window. Select a project, open **Timeline** and choose a commit to compare it with your work in progress.
 
-**Windows x64** · **English / Čeština** · [Download Setup](https://github.com/Jirkas-prog/webdeck/releases/download/v1.4.0/WebDeck-Setup.exe) · [MSI, portable ZIP and checksums](https://github.com/Jirkas-prog/webdeck/releases/tag/v1.4.0) · [Jirka Store](https://github.com/Jirkas-prog/Jirkas-prog/blob/main/store.md)
+**Windows x64** · **English / Čeština** · [Download Setup](https://github.com/Jirkas-prog/webdeck/releases/download/v1.5.0/WebDeck-Setup.exe) · [MSI, portable ZIP and checksums](https://github.com/Jirkas-prog/webdeck/releases/tag/v1.5.0) · [Jirka Store](https://github.com/Jirkas-prog/Jirkas-prog/blob/main/store.md)
 
 ![WebDeck showing two sample projects and recent commits](docs/library.png)
+
+## Appearance
+
+Open **Settings → Appearance**, choose **System** (default), **Light** or **Dark blue**, then select **Save**. System tracks Windows while WebDeck is open. The selection applies to the library, preview controls, timeline and dialogs. Website colors and captured images stay unchanged.
+
+![WebDeck project library in dark mode](docs/dark.png)
 
 ## Start here
 
@@ -60,6 +66,6 @@ Close WebDeck before updating. Run the newer MSI, or replace the extracted porta
 
 ## Verification and credits
 
-The Windows builds are unsigned. Compare the output of `Get-FileHash .\WebDeck-Setup.exe -Algorithm SHA256` with [SHA256SUMS.txt](https://github.com/Jirkas-prog/webdeck/releases/download/v1.4.0/SHA256SUMS.txt) before running a manual download.
+The Windows builds are unsigned. Compare the output of `Get-FileHash .\WebDeck-Setup.exe -Algorithm SHA256` with [SHA256SUMS.txt](https://github.com/Jirkas-prog/webdeck/releases/download/v1.5.0/SHA256SUMS.txt) before running a manual download.
 
 The screenshots show fictional sites. The [icon generator](build/icon.ps1) creates the original WebDeck icon. The project specifies no separate open-source license for its own code or artwork. Third-party components retain their licenses. Each distribution includes THIRD-PARTY.txt and COPYRIGHT-library.html.

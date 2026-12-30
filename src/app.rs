@@ -22,6 +22,9 @@ impl App {
             offers: BTreeMap::new(),
         })
     }
+    pub fn dark(&self) -> bool {
+        self.cfg.theme.dark(crate::native::system_dark())
+    }
     fn update(&mut self, cfg: Config, v: &Views) -> Result<()> {
         cfg.persist()?;
         self.cfg = cfg;
@@ -150,6 +153,7 @@ impl App {
             "prefs" => {
                 let mut c = self.cfg.clone();
                 c.lang = if string("lang") == "en" { "en" } else { "cs" }.into();
+                c.theme = serde_json::from_value(m["theme"].clone()).unwrap_or_default();
                 c.node = string("node");
                 c.git = string("git");
                 for (name, path) in [("node", &c.node), ("git", &c.git)] {
@@ -244,6 +248,15 @@ impl App {
             _ => v.controls(m)?,
         }
         Ok(())
+    }
+    pub fn timer_ms(&self, fullscreen: bool) -> Option<u32> {
+        if fullscreen || !self.preparing.is_empty() {
+            Some(80)
+        } else if !self.sessions.is_empty() {
+            Some(1000)
+        } else {
+            None
+        }
     }
     pub fn poll(&mut self, v: &mut Views) {
         for id in self.ids() {

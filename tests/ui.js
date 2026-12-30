@@ -1,4 +1,25 @@
 
+// Check computed text colors against painted ancestors, including muted and disabled labels.
+function checkContrast(root) {
+ const rgb=s=>s.match(/[\d.]+/g).map(Number)
+ const lum=color=>rgb(color).slice(0,3).reduce((sum,v,i)=>{
+   v/=255
+   return sum+[.2126,.7152,.0722][i]*(v<=.04045?v/12.92:((v+.055)/1.055)**2.4)
+ },0)
+ for(const el of root.querySelectorAll('*')){
+   if(!el.getClientRects().length||el.closest('svg')||(!['INPUT','SELECT'].includes(el.tagName)&&
+       !Array.from(el.childNodes).some(n=>n.nodeType===3&&n.textContent.trim())))continue
+   let parent=el
+   while(parent.parentElement&&rgb(getComputedStyle(parent).backgroundColor)[3]===0)parent=parent.parentElement
+   let bg=getComputedStyle(parent).backgroundColor
+   const colors=[getComputedStyle(el).color]
+   if(el.placeholder)colors.push(getComputedStyle(el,'::placeholder').color)
+   for(const color of colors){
+      const a=lum(color),b=lum(bg),ratio=(Math.max(a,b)+.05)/(Math.min(a,b)+.05)
+      if(ratio<4.5)throw Error('Contrast '+el.tagName+'.'+el.className+' '+color+' on '+bg+' '+ratio.toFixed(2))
+   }
+ }
+}
 async function smoke(){
  const messages=[],steps=[]
  window.chrome.webview.addEventListener('message',e=>{if(e.data.type!=='snapshot')messages.push(e.data)})
@@ -23,11 +44,21 @@ async function smoke(){
     if(layer().bounds.some((n,i)=>Math.abs(n-expected[i])>Math.ceil(devicePixelRatio)))
        throw Error(name+' expected '+expected+' but top window covers '+layer().bounds)
  }
+ async function checkTimer(expected) {
+    await settle()
+    const offset=messages.length
+    send('timer')
+    const result=()=>messages.slice(offset).find(m=>m.type==='timer')
+    await wait(expected===null?'no idle polling':'timer '+expected+' ms',result)
+    if(result().ms!==expected)throw Error('Unexpected polling interval '+result().ms)
+ }
  async function checkDisplay(){
+    await checkTimer(1000)
     const url=nav.url,port=state(selected).port
     const before=[innerWidth,innerHeight]
     click('nav [data-a="display"]')
     if(viewPanel.hidden||!viewPanel.innerText.includes(config.lang==='cs'?'Přiblížení':'Zoom'))throw Error('Missing zoom controls')
+    checkContrast(viewPanel)
     click('[data-a="zoomIn"]')
     await wait('zoom in with percentage',()=>zoom>100&&$('#zoomReadout').textContent===zoom+' %')
     click('[data-a="zoomOut"]')
@@ -39,6 +70,7 @@ async function smoke(){
     click('#viewPanel [data-a="fullscreen"]')
     await wait('fullscreen menu',()=>full&&viewPanel.hidden&&$('.bar').offsetHeight===0&&$('#drawer').offsetHeight===0)
     await checkLayer('full monitor preview')
+    await checkTimer(80)
     receive({type:'shortcut',command:'fullscreen'})
     await wait('restore window and timeline',()=>!full&&innerWidth===before[0]&&innerHeight===before[1]&&$('.track').offsetHeight)
     click('nav [data-a="fullscreen"]')
@@ -163,6 +195,7 @@ async function smoke(){
           assertFits('.fileTools')
           if($('.poptitle h2').textContent!==(config.lang==='cs'?'Změny v commitu':'Commit changes'))throw Error('Details translation')
           await settle()
+          checkContrast(modal)
           send('capture',{detail:true})
           await settle()
           $('#baseCommit').value=lagoon.parents[1]
@@ -180,6 +213,7 @@ async function smoke(){
           await wait('pause for timeline',()=>state(id).status==='paused')
           if($('.parents').scrollWidth>$('.parents').clientWidth||$('.historyHead').scrollWidth>$('.historyHead').clientWidth)throw Error('Timeline overflow')
           await new Promise(r=>setTimeout(r,300))
+          checkContrast(document)
           send('capture')
           await new Promise(r=>setTimeout(r,400))
           await pick('nav [data-a="run"]',merge.hash,'resume merge')
@@ -219,6 +253,7 @@ async function smoke(){
           $('#reveal').dispatchEvent(new Event('input',{bubbles:true}))
           if($('#pairFrame').style.getPropertyValue('--pos')!=='77%')throw Error('Slider')
           await settle()
+          checkContrast(document)
           send('capture',{compare:true})
           await settle()
           click('dialog [data-a="replaceA"]')
@@ -249,7 +284,20 @@ async function smoke(){
        return
     }
     await wait('library',()=>project(1)&&$('.card')&&repo(1).commits.length===2)
+    await checkTimer(null)
     click('[data-a="settings"]')
+    if($('#theme').value!=='system')throw Error('Missing system default')
+    for(const mode of ['light','dark']){
+       $('#theme').value=mode
+       click('[data-a="prefs"]')
+       await wait('saved '+mode,()=>!modal.open&&config.theme===mode&&document.documentElement.dataset.theme===mode)
+       await settle()
+       checkContrast(document)
+       click('[data-a="settings"]')
+       await settle()
+       checkContrast(modal)
+       if($('#theme').value!==mode)throw Error('Appearance was not saved')
+    }
     $('#lang').value='en';click('[data-a="prefs"]')
     await wait('english',()=>!modal.open&&$('h1')?.textContent==='My projects')
     await wait('history ready',()=>repo(1).commits.length===2)

@@ -22,6 +22,53 @@ const CLASS: PCWSTR = w!("WebDeck.Main.1");
 #[cfg(feature = "smoke")]
 const CLASS: PCWSTR = w!("WebDeck.Test.1");
 const TICK: u32 = WM_APP + 10;
+// Native window menus and resizing can dispatch our wakeup inside a nested pump.
+thread_local! { static DEFERRED_WAKE: Cell<bool> = const { Cell::new(false) }; }
+// Wake the GUI only when a WebView callback or background Git query produces a message.
+#[derive(Clone)]
+pub struct Events {
+    owner: usize,
+    queue: Sender<Value>,
+}
+impl Events {
+    pub fn send(&self, value: Value) -> std::result::Result<(), mpsc::SendError<Value>> {
+        self.queue.send(value)?;
+        unsafe {
+            let _ = PostMessageW(HWND(self.owner as _), TICK, WPARAM(0), LPARAM(0));
+        }
+        Ok(())
+    }
+}
+thread_local! { static COLORS_CHANGED: Cell<bool> = const { Cell::new(false) }; }
+
+pub fn system_dark() -> bool {
+    use windows::Win32::System::Registry::*;
+    let mut value = 1u32;
+    let mut size = 4;
+    unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"),
+            w!("AppsUseLightTheme"),
+            RRF_RT_REG_DWORD,
+            None,
+            Some((&mut value as *mut u32).cast()),
+            Some(&mut size),
+        )
+        .is_ok()
+            && value == 0
+    }
+}
+unsafe fn title_color(hwnd: HWND, dark: bool) {
+    use windows::Win32::Graphics::Dwm::*;
+    let flag = BOOL::from(dark);
+    let _ = DwmSetWindowAttribute(
+        hwnd,
+        DWMWA_USE_IMMERSIVE_DARK_MODE,
+        (&flag as *const BOOL).cast(),
+        4,
+    );
+}
 #[cfg(feature = "smoke")]
 fn trace(m: &str) {
     use std::io::Write;
@@ -45,7 +92,13 @@ unsafe fn resize(hwnd: HWND) {
 }
 unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
+        TICK => DEFERRED_WAKE.set(true),
         WM_SIZE => resize(hwnd),
+        WM_SETTINGCHANGE | WM_THEMECHANGED => {
+            COLORS_CHANGED.set(true);
+            let _ = PostMessageW(hwnd, TICK, WPARAM(0), LPARAM(0));
+            return DefWindowProcW(hwnd, msg, wp, lp);
+        }
         WM_GETMINMAXINFO => {
             let m = &mut *(lp.0 as *mut MINMAXINFO);
             let d = GetDpiForWindow(hwnd).max(96) as i32;
@@ -128,7 +181,7 @@ unsafe fn zoom_percent(controller: &ICoreWebView2Controller) -> windows::core::R
     controller.ZoomFactor(&mut factor)?;
     Ok((factor * 100.0).round() as u32)
 }
-unsafe fn shortcuts(ctrl: &ICoreWebView2Controller, hwnd: HWND, tx: Sender<Value>) -> Result<()> {
+unsafe fn shortcuts(ctrl: &ICoreWebView2Controller, hwnd: HWND, tx: Events) -> Result<()> {
     let mut token = Default::default();
     ctrl.add_AcceleratorKeyPressed(
         &AcceleratorKeyPressedEventHandler::create(Box::new(move |_, args| {
@@ -192,10 +245,10 @@ pub struct Views {
     port: Rc<Cell<u16>>,
     first_page: Rc<Cell<bool>>,
     pub active: u64,
-    pub tx: Sender<Value>,
+    pub tx: Events,
 }
 impl Views {
-    unsafe fn create(hwnd: HWND, tx: Sender<Value>) -> Result<Self> {
+    unsafe fn create(hwnd: HWND, tx: Events, dark: bool) -> Result<Self> {
         let env = environment()?;
         let ctrl = controller(&env, hwnd)?;
         let shell = ctrl.CoreWebView2()?;
@@ -401,7 +454,7 @@ impl Views {
         )?;
         #[cfg(feature = "smoke")]
         trace("starting shell");
-        shell.NavigateToString(&HSTRING::from(html()))?;
+        shell.NavigateToString(&HSTRING::from(html(dark)))?;
         Ok(Self {
             hwnd,
             screen: None,
@@ -582,7 +635,7 @@ impl Views {
         Ok(())
     }
 }
-pub fn html() -> String {
+pub fn html(dark: bool) -> String {
     let js = concat!(
         include_str!("ui/app.js"),
         "\n",
@@ -612,6 +665,7 @@ pub fn html() -> String {
                 include_str!("ui/display.css")
             ),
         )
+        .replace("/*THEME*/", if dark { "dark" } else { "light" })
         .replace("/*CODE*/", js)
 }
 // CapturePreview also works for an occluded control. Inspect the actual
@@ -679,18 +733,25 @@ pub fn window() -> Result<()> {
             h,
             None,
         )?;
-        let (tx, rx) = mpsc::channel();
-        let mut views = Views::create(hwnd, tx)?;
+        let (queue, rx) = mpsc::channel();
+        let tx = Events {
+            owner: hwnd.0 as usize,
+            queue,
+        };
         let mut app = crate::app::App::new()?;
+        let mut dark = app.dark();
+        title_color(hwnd, dark);
+        let mut views = Views::create(hwnd, tx, dark)?;
         #[cfg(feature = "smoke")]
         trace("app ready");
         #[cfg(not(feature = "smoke"))]
         let _ = ShowWindow(hwnd, SW_SHOWNORMAL);
-        SetTimer(hwnd, 1, 80, None);
+        let mut timer = None;
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
             if msg.hwnd == hwnd && msg.message == crate::exit_button::EXIT {
                 views.leave_fullscreen();
+                let _ = PostMessageW(hwnd, TICK, WPARAM(0), LPARAM(0));
                 continue;
             }
             if msg.hwnd == hwnd
@@ -700,8 +761,16 @@ pub fn window() -> Result<()> {
                 views.update_exit_button();
                 continue;
             }
-            if msg.message == WM_TIMER && msg.hwnd == hwnd || msg.message == TICK {
+            if msg.hwnd == hwnd && matches!(msg.message, WM_TIMER | TICK) {
                 while let Ok(m) = rx.try_recv() {
+                    if m["action"] == "prefs" || m["action"] == "ready" {
+                        COLORS_CHANGED.set(true);
+                    }
+                    #[cfg(feature = "smoke")]
+                    if m["action"] == "timer" {
+                        views.send(json!({"type":"timer","ms":timer}));
+                        continue;
+                    }
                     #[cfg(feature = "smoke")]
                     if m["action"] == "layer" {
                         views.send(front_layer(hwnd)?);
@@ -740,11 +809,33 @@ pub fn window() -> Result<()> {
                         views.send(json!({"type":"error","error":e.to_string()}))
                     }
                 }
-                app.poll(&mut views);
-                views.update_exit_button();
+                if COLORS_CHANGED.replace(false) {
+                    let updated = app.dark();
+                    if dark != updated {
+                        dark = updated;
+                        title_color(hwnd, dark);
+                        views.send(json!({"type":"appearance","dark":dark}));
+                    }
+                }
+                if msg.message == WM_TIMER {
+                    app.poll(&mut views);
+                    views.update_exit_button();
+                }
+                let next = app.timer_ms(views.screen.is_some());
+                if next != timer {
+                    if let Some(ms) = next {
+                        SetTimer(hwnd, 1, ms, None);
+                    } else {
+                        let _ = KillTimer(hwnd, 1);
+                    }
+                    timer = next;
+                }
             } else {
                 let _ = TranslateMessage(&msg);
                 DispatchMessageW(&msg);
+                if DEFERRED_WAKE.replace(false) {
+                    let _ = PostMessageW(hwnd, TICK, WPARAM(0), LPARAM(0));
+                }
             }
         }
         drop(app);

@@ -1,5 +1,11 @@
 # Developing WebDeck
 
+## Window and preview behavior
+
+The shell gets its appearance from the saved preference or the Windows app theme. Keep theme tokens in the shell stylesheets and leave the site controller independent. The smoke tests in `tests/ui.js` check computed text contrast for sample content in addition to the theme selector.
+
+WebView messages and Git results wake the native loop directly. The library needs no polling timer with all sites stopped. A running or paused server has a one-second exit check. During preparation and full screen, the interval drops to 80 ms. The exit button uses a separate timer only during animation.
+
 ## Local build
 
 Use x64 Windows, PowerShell 7, a stable x64 Rust toolchain, the Windows SDK resource compiler, Microsoft Edge WebView2 Runtime, Git and Node.js 24. The GNU linker also requires MinGW and the Windows x64 .NET Framework resource converter. For packaging, put the WiX 4 CLI on PATH. Set `RC_EXE` to the SDK's rc.exe when it is outside PATH.
