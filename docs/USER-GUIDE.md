@@ -30,7 +30,23 @@ Only add projects and revisions you trust. Build configuration and plug-ins can 
 
 The folder button returns to the library while a server keeps running. Multiple projects can run at once. The top bar provides Back, Forward, Reload, Home, the local address, a phone-width preview, developer tools and a server log. Enter a path beginning with a slash and press Enter. The preview stays on the selected local server.
 
-Open **Timeline** from the project library to browse a stopped project without starting its server. During a preview, expand **Timeline** at the bottom. Scroll horizontally or use the mouse wheel. Select a commit or use the older and newer arrows to run a version. Collapse the drawer for more space.
+**Home** opens the configured start page, including its query string or section link. On an already loaded start page without a section link, **Home** scrolls to the top without reloading. Use **Reload** to request a fresh copy.
+
+### Full screen and zoom
+
+Press **F11** or click the full-screen button to hide the toolbars. To return to the window, press **Esc** or **F11**, or move the pointer to the top edge and click the round **×** at the center. The button stays visible as you move along the edge toward it. Move down into the page and it fades away.
+
+Open **…** to see the current zoom level. Use **−** and **+** to adjust the preview from 25% to 500%. Click the percentage to reset it to 100%. The toolbar shows the percentage whenever the zoom differs from 100%.
+
+| Action | Shortcut |
+| --- | --- |
+| Zoom in | Ctrl and + |
+| Zoom out | Ctrl and − |
+| Reset zoom | Ctrl and 0 |
+
+### Browse the timeline
+
+Open **Timeline** from the project library to browse a stopped project without starting its server. During a preview, expand **Timeline** at the bottom. The working tree is on the left, followed by commits from newest to oldest. Scroll horizontally or use the mouse wheel. Select a commit or use the older and newer arrows to run a version. Collapse the drawer for more space.
 
 While a revision starts, your existing preview stays available. **Cancel switch** discards the pending server. **Stop** ends both. The new server is checked with a local request to your configured start path. If startup fails, the current server and address stay in place. On success the port may change. Always use the URL in the address bar. Forms, browser storage and sign-in state may differ across ports.
 

@@ -5,7 +5,6 @@ param([Parameter(Mandatory,ParameterSetName='Site')][string]$ProjectName,
       [Parameter(ParameterSetName='Sample')][ValidateSet('en','cs')][string]$Language='en',
       [Parameter(Mandatory,ParameterSetName='Partial')][switch]$Partial)
 $ErrorActionPreference='Stop'
-if(Get-Process -Name WebDeck -ErrorAction SilentlyContinue){throw 'Close WebDeck before testing.'}
 $prev=$env:LOCALAPPDATA
 $qa=Join-Path $PWD ('tmp\site-'+[guid]::NewGuid().ToString('N').Substring(0,8))
 if($Sample -or $Partial){
@@ -37,6 +36,7 @@ if($Sample -or $Partial){
 }
 $target=(cargo metadata --format-version 1 --no-deps --locked |ConvertFrom-Json).target_directory
 $exe=Join-Path $target 'release\WebDeck.exe'
+if(Get-Process -Name WebDeck -ErrorAction SilentlyContinue|Where-Object Path -eq $exe){throw 'Close the test build before testing.'}
 cargo build --locked --release --features smoke
 if($LASTEXITCODE){throw 'Build failed'}
 if(!(Test-Path "$target\release\WebView2Loader.dll")){throw 'Run build/Test.ps1 first.'}

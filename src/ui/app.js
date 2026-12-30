@@ -2,10 +2,12 @@
 const $=q=>document.querySelector(q),app=$('#app'),modal=$('#dialog')
 let config={projects:[],lang:'cs'}, selected=0, focusId=0, wide=false, timeline=false, filter='', query='', attached='', nav={}, toastTimer
 const states={}, histories={}, locations={}, waiting=new Set(),refreshAfter=new Set()
-let scope='head', mergeFrom='',carriedUrl=''
+let scope='head', mergeFrom='',carriedUrl='',loadedUrl=''
 const t=(cs,en)=>config.lang==='en'?en:cs
 const esc=x=>String(x??'').replace(/[<>"'&]/g,k=>({'<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;','&':'&amp;'}[k]))
 const paths={
+  fullscreen:'M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5',
+  plus:'M5 12h14M12 5v14',minus:'M5 12h14',
   star:'m12 2.8 2.9 6 6.6.9-4.8 4.7 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5-4.8-4.7 6.6-.9Z',
   info:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 11v5m0-9v.4',
   camera:'M3 8a2 2 0 0 1 2-2h3l2-3h4l2 3h3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
@@ -40,6 +42,7 @@ const words=()=>({
  media:t('Připravuji média','Preparing media'),compile:t('Spouštím server','Starting server'),running:t('Běží','Running'),paused:t('Pozastaveno','Paused'),failed:t('Chyba','Failed')
 })
 const errorText=e=>({
+  overlay:t('Ovládání náhledu se nepodařilo zobrazit.','The preview controls could not be displayed.'),
   captureFailed:t('Snímek se nepodařilo zachytit. Počkej na načtení webu a zkus to znovu.','Could not capture the viewport. Wait for the site to finish loading and try again.'),
   changesMissing:t('Seznam souborů není v místním Gitu dostupný.','The file list is unavailable in local Git.'),
   invalid:t('Zadej název, port od 1024 do 65535 a cestu začínající lomítkem.','Enter a name, a port from 1024 to 65535 and a path starting with a slash.'),
@@ -120,7 +123,7 @@ function library(){
  <div class="grid">${list.map(card).join('')}${!query?`<button class="new" data-a="add"><span>${icon('add')}</span><strong>${add}</strong><small>${t('Vyber složku s webem','Choose a website folder')}</small></button>`:''}</div>
  ${!list.length&&query?`<p>${t('Žádný odpovídající projekt.','No matching projects.')}</p>`:''}
  <section id="recent"></section></section>
- <footer><i class="led ${n?'on':''}"></i>${n?t('Aktivní projekty','Active projects')+' · '+n:t('Všechny servery jsou vypnuté','All servers stopped')}<div class="grow"></div>${n?btn('stopAll','stop',t('Zastavit vše','Stop all'),t('Zastavit vše','Stop all')):'WebDeck 1.3.0'}</footer>`
+ <footer><i class="led ${n?'on':''}"></i>${n?t('Aktivní projekty','Active projects')+' · '+n:t('Všechny servery jsou vypnuté','All servers stopped')}<div class="grow"></div>${n?btn('stopAll','stop',t('Zastavit vše','Stop all'),t('Zastavit vše','Stop all')):'WebDeck 1.4.0'}</footer>`
  recent()
 }
 function recent(){
@@ -139,8 +142,8 @@ function layout(){
  if(!selected||!attached)return
  const b=$('#viewport')?.getBoundingClientRect()
  const factor=window.devicePixelRatio
- if(!b||modal.open)send('rect',{x:0,y:0,right:0,bottom:0})
- else send('rect',{x:b.x*factor,y:b.y*factor,right:b.right*factor,bottom:b.bottom*factor})
+ if(!b||modal.open)send('rect',{x:0,y:0,right:0,bottom:0,full})
+ else send('rect',{x:b.x*factor,y:b.y*factor,right:b.right*factor,bottom:b.bottom*factor,full,holes:overlayRegions(b,factor)})
 }
 const observer=new ResizeObserver(layout)
 function begin(id,hash='',show=true){
@@ -168,6 +171,7 @@ function openProject(id,drawer=false){
  requestHistory(id)
 }
 function render(){
+ closeDisplay(false)
  observer.disconnect()
  document.documentElement.lang=config.lang
  if(!current()){selected=0;library();return}
@@ -186,8 +190,11 @@ function render(){
  <div class="address">${icon('world')}<input id="url" aria-label="URL" value="${esc(url)}" ${running?'':'disabled'}>${btn('copy','link',t('Zkopírovat adresu','Copy address'))}</div>
  <div id="snapGroup">${compareButtons(id)}</div>
  ${btn('size',wide?'desktop':'mobile',size)}
+ ${btn('fullscreen','fullscreen',t('Celá obrazovka (F11)','Full screen (F11)'),'',running?'':'disabled')}
  ${btn('devtools','code',t('Vývojářské nástroje','Developer tools'),'',running?'':'disabled')}
- ${btn('log','terminal',t('Výpis serveru','Server log'))}<em></em>${controls(id)}</nav>
+ ${btn('log','terminal',t('Výpis serveru','Server log'))}
+ <button data-a="display" aria-expanded="false" aria-controls="viewPanel" title="${t('Zobrazení a přiblížení','View and zoom')}" aria-label="${t('Zobrazení a přiblížení','View and zoom')}" ${running?'':'disabled'}><span id="zoomReadout"></span>${icon('more')}</button>
+ <em></em>${controls(id)}</nav>
  <div class="canvas ${wide?'mobile':''}">${running?`<div id="viewport"><span>${t('Načítám web…','Loading website…')}</span></div>`:`<section class="notice">
  <span class="bigicon ${loading(id)?'spin':''}">${icon(failed?'terminal':paused?'pause':loading(id)?'refresh':'world')}</span>
  <h2>${esc(failed?t('Náhled se nespustil','Preview unavailable'):words()[s.status])}</h2><p>${failed?esc(errorText(s.error)):esc(p.name)+' · '+esc(name)}</p>
@@ -200,7 +207,9 @@ function render(){
  drawTimeline()
  const key=id+':'+port+':'+s.hash
  if(running){
+   updateZoom()
    if(attached!==key){
+     loadedUrl=''
      carriedUrl=path===p.path?'':new URL(url).href
      attached=key;send('visit',{id,path})
    }
@@ -218,7 +227,9 @@ function lineage(h,tip,first=false){
  return h.all.filter(c=>seen.has(c.hash))
 }
 function indexHistory(h){
- h.all=h.commits
+ // Git --date-order can disagree with the author dates printed on the cards.
+ // Stable ties retain Git's child-before-parent order.
+ h.all=h.commits.slice().sort((a,b)=>Number(b.time)-Number(a.time))
  h.refs=h.refs||[]
  h.byHash=new Map(h.all.map(c=>[c.hash,c]))
  for(const c of h.all){c.labels=[];c.parents=c.parents||[]}
@@ -322,7 +333,7 @@ function drawTimeline(){
  <label class="search">${icon('search')}<input id="filter" placeholder="${t('Zpráva, autor, značka…','Message, author, tag…')}" value="${esc(filter)}"></label>
  ${btn('refresh','refresh',t('Aktualizovat historii','Refresh history'))}
  <small>${esc(h.error?errorText(h.error):waiting.has(id)?t('Načítám…','Loading…'):t('Náhled nepřepne větev v Gitu','Preview leaves your branch in place'))}</small>
- <div class="grow"></div>${btn('newer','left',t('Novější commit','Newer commit'))}${btn('older','right',t('Starší commit','Older commit'))}</div>
+ <div class="grow"></div>${btn('newer','left',t('Novější commit','Newer commit'),t('Novější','Newer'))}${btn('older','right',t('Starší commit','Older commit'),t('Starší','Older'),'class="reverse"')}</div>
  ${mergeLinks(h,s.hash)}
  <div class="track" data-id="${id}"></div>`:''}`
  if(timeline)cards(true,visible)
@@ -333,7 +344,7 @@ function cards(center,list=visibleHistory(repo(selected))){
  const h=repo(selected),hash=state(selected).hash
  const i=list.findIndex(c=>c.hash===hash)
  $('#matches').textContent=list.length
- $('[data-a="newer"]').disabled=i<0
+ $('[data-a="newer"]').disabled=i<0||(i===0&&!!filter.trim())
  $('[data-a="older"]').disabled=i+1>=list.length
  const work=filter.trim()?'':`<button class="tile live ${hash?'':'selected'}" data-a="latest"><span>${icon('git')}${esc(h.branch||'Git')}</span><b>${t('Pracovní verze','Working tree')}</b><small>${h.dirty?t('Změněné soubory','Changed files')+' · '+h.dirty:t('Aktuální soubory','Current files')}</small></button>`
  track.innerHTML=work+list.map(c=>{
@@ -351,6 +362,7 @@ function cards(center,list=visibleHistory(repo(selected))){
  else track.scrollLeft=0
 }
 function pop(title,body,foot=''){
+ closeDisplay(false)
  $('#toast').classList.remove('show')
  modal.innerHTML=`<div class="row poptitle"><h2>${esc(title)}</h2><div class="grow"></div>${btn('cancel','close',t('Zavřít','Close'))}</div>${body}${foot?`<div class="row popfoot">${foot}</div>`:''}`
  modal.showModal();layout()
@@ -374,7 +386,7 @@ function settings(){
  pop(t('Nastavení','Settings'),`<label class="field">${t('Jazyk','Language')}<select id="lang"><option value="cs">Čeština</option><option value="en" ${config.lang==='en'?'selected':''}>English</option></select></label>
  ${input('Node.js · node.exe','node',config.node,true)}${input('Git · git.exe','git',config.git,true)}
  <p>${t('Prázdná cesta použije nástroje ze systému. Doporučený je Node.js 24. Po zavření WebDecku se zastaví všechny jeho servery a odstraní se dočasné revize.','Leave paths empty to use system tools. Node.js 24 is recommended. Closing WebDeck stops its servers and removes temporary revisions.')}</p>`,
- `WebDeck 1.3.0<div class="grow"></div>${cancel()}${save('prefs')}`)
+ `WebDeck 1.4.0<div class="grow"></div>${cancel()}${save('prefs')}`)
 }
 
 
@@ -386,6 +398,8 @@ document.addEventListener('click',e=>{
  const b=e.target.closest('button[data-a]');if(!b||b.disabled)return
  const action=b.dataset.a,id=+(b.closest('[data-id]')?.dataset.id||selected||focusId),p=project(id),s=state(id)
  switch(action){
+ case 'display':showDisplay(true);break
+ case 'fullscreen':case 'zoomIn':case 'zoomOut':case 'zoomReset':displayAction(action);break
  case 'library':scope='head';mergeFrom='';selected=0;nav={};send('hide');attached='';filter='';timeline=false;query='';render();requestHistory(focusId);break
  case 'add':editor(0);break
  case 'star':send('favorite',{id,hash:b.dataset.hash,enabled:!hasStar(id,b.dataset.hash)});break
@@ -448,7 +462,13 @@ document.addEventListener('click',e=>{
  case 'toggle':timeline=!timeline;filter='';if(timeline)requestHistory(id);if(s.status==='off')render();else drawTimeline();break
  case 'log':if(!active(id))logBox(s.log);else send('log',{id});break
  case 'size':wide=!wide;render();break
- case 'home':send('visit',{id,path:p.path});break
+ case 'home':{
+    const target=new URL(p.path,'http://127.0.0.1:'+s.port)
+    layout()
+    if(!target.hash&&nav.url===target.href&&loadedUrl===target.href)send('scrollTop',{id})
+    else send('visit',{id,path:p.path})
+    break
+ }
  case 'copy':$('#url').select();if(document.execCommand('copy'))toast(t('Adresa zkopírována','Address copied'));break
  default:send(action,{id})
  }
@@ -470,6 +490,7 @@ document.addEventListener('wheel',e=>{
  if(track&&Math.abs(e.deltaY)>Math.abs(e.deltaX)){e.preventDefault();track.scrollLeft+=e.deltaY}
 },{passive:false})
 document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&!viewPanel.hidden){e.preventDefault();closeDisplay();return}
  if(e.key==='Enter'&&e.target.id==='url'){
     let path=e.target.value.trim(),prefix='http://127.0.0.1:'+state(selected).port
     if(path.startsWith(prefix+'/'))path=path.slice(prefix.length)
@@ -484,6 +505,16 @@ document.addEventListener('keydown',e=>{
 })
 function receive(m){
  switch(m.type){
+ case 'shortcut':displayAction(m.command);break
+ case 'siteFocus':if(menuPinned)closeDisplay();break
+ case 'fullscreen':applyFullscreen(m.enabled);break
+ case 'zoom':
+    if(selected&&attached){
+       const changed=zoom!==m.percent
+       zoom=m.percent;updateZoom()
+       if(m.changed&&changed&&!modal.open&&!menuPinned)showDisplay(false)
+    }
+    break
  case 'config':config=m;render();break
  case 'favorites':updateStars(m);break
  case 'changes':showChanges(m);break
@@ -516,6 +547,11 @@ function receive(m){
     if(m.id){focusId=m.id;delete locations[m.id];delete states[m.id]}
     query='';render();break
  case 'loaded':
+    if(attached&&m.url.startsWith('http://127.0.0.1:'+state(selected).port+'/')){
+       loadedUrl=m.success&&m.http<400?m.url:''
+       send('zoom',{id:selected})
+       layout()
+    }
     if(carriedUrl&&selected&&attached&&m.url===carriedUrl){
        carriedUrl=''
        if(m.http===404||m.http===410){
@@ -547,4 +583,5 @@ function receive(m){
  }
 }
 window.addEventListener('resize',layout)
+window.addEventListener('focus',layout)
 window.chrome.webview.addEventListener('message',e=>receive(e.data))

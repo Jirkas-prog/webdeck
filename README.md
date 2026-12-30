@@ -2,7 +2,7 @@
 
 Run local websites and browse their Git history in one Windows window. Select a project, open **Timeline** and choose a commit to compare it with your work in progress.
 
-**Windows x64** · **English / Čeština** · [Download Setup](https://github.com/Jirkas-prog/webdeck/releases/download/v1.3.0/WebDeck-Setup.exe) · [MSI, portable ZIP and checksums](https://github.com/Jirkas-prog/webdeck/releases/tag/v1.3.0) · [Jirka Store](https://github.com/Jirkas-prog/Jirkas-prog/blob/main/store.md)
+**Windows x64** · **English / Čeština** · [Download Setup](https://github.com/Jirkas-prog/webdeck/releases/download/v1.4.0/WebDeck-Setup.exe) · [MSI, portable ZIP and checksums](https://github.com/Jirkas-prog/webdeck/releases/tag/v1.4.0) · [Jirka Store](https://github.com/Jirkas-prog/Jirkas-prog/blob/main/store.md)
 
 ![WebDeck showing two sample projects and recent commits](docs/library.png)
 
@@ -15,6 +15,12 @@ Run local websites and browse their Git history in one Windows window. Select a 
 5. Press **Start**. Open the bottom drawer to compare commits. Choose **Working tree** to return to today's files, including uncommitted changes.
 
 **Pause** keeps memory and the port reserved. **Stop** releases them. Closing WebDeck stops the servers it started. No background service, automatic startup or desktop shortcut is needed.
+
+## View the website
+
+Press **F11** for a full-screen preview. Press **Esc** to return, or move the pointer to the top edge and click **×**. Open the **…** menu to check the zoom level, adjust it or reset to 100%.
+
+The timeline starts with your working tree on the left. Move right to browse older commits.
 
 ## Compare two designs
 
@@ -54,6 +60,6 @@ Close WebDeck before updating. Run the newer MSI, or replace the extracted porta
 
 ## Verification and credits
 
-The Windows builds are unsigned. Compare the output of `Get-FileHash .\WebDeck-Setup.exe -Algorithm SHA256` with [SHA256SUMS.txt](https://github.com/Jirkas-prog/webdeck/releases/download/v1.3.0/SHA256SUMS.txt) before running a manual download.
+The Windows builds are unsigned. Compare the output of `Get-FileHash .\WebDeck-Setup.exe -Algorithm SHA256` with [SHA256SUMS.txt](https://github.com/Jirkas-prog/webdeck/releases/download/v1.4.0/SHA256SUMS.txt) before running a manual download.
 
 The screenshots show fictional sites. The [icon generator](build/icon.ps1) creates the original WebDeck icon. The project specifies no separate open-source license for its own code or artwork. Third-party components retain their licenses. Each distribution includes THIRD-PARTY.txt and COPYRIGHT-library.html.

@@ -23,6 +23,7 @@ The default target directory is tmp/target. Override CARGO_TARGET_DIR for toolch
 ## Ownership and cleanup
 
 - Rust manages configuration, Git queries, native windows and the lifetime of preview processes. The library and the website run in separate WebView2 controls. Only the application UI accepts commands for the native host.
+- The site has its own clipped child window. Position that window above the shell without taking focus and give the site controller local coordinates starting at (0, 0). Hide both during dialogs, pause and library navigation.
 - A worker waits for its input until the parent has assigned it to a Windows Job Object. The server and helpers inherit that job. Stop targets that job alone. Pause holds handles to threads confirmed to be in the job.
 - History is local to the selected Git path. A revision is streamed as a tar archive into a marked session folder. The worker refuses linked entries. For Vite, the session's parent directory links to installed dependencies. Cleanup detaches that link before removing session files.
 - The timeline stores favorite commit IDs per project in the local configuration. File inspection uses a separate worker and NUL-delimited `git diff-tree` output scoped to the website folder. Rename detection, external diff drivers, text conversion and lazy fetching stay disabled. Discard replies for other projects, commits and parents.
@@ -31,9 +32,17 @@ The default target directory is tmp/target. Override CARGO_TARGET_DIR for toolch
 - Node serves static files or invokes Vite on IPv4 loopback. The optional generator adapter supports the payload-options and delivery-media predev scripts. Other build steps are the website's responsibility.
 - The web project is a trusted input. Job isolation manages lifecycle, not privileges. Do not execute unreviewed repositories or commits.
 
+## Preview controls
+
+The shell owns the zoom menu in generated UI code from src/ui/display.js. Keep its percentage in sync with WebView2 zoom changes. The native window code in src/screen.rs restores the previous window placement after full screen. The overlay in src/exit_button.rs draws the exit button above the preview.
+
+When testing, enter full screen from both a restored and a maximized window. Check that the pointer can reach the exit button from either top corner, move down to trigger the fade, then return mid-fade. Verify Esc, F11 and a click on the button each restore the window. Try zooming from the menu and keyboard before returning to 100%.
+
 ## Verification
 
-Close WebDeck first. Test.ps1 creates two local sites, a temporary Git repository with both staged and unstaged changes, and an isolated user profile. The smoke build exercises the actual window and preview controls. It captures the sample library for documentation, checks port conflicts, history, navigation, pause, restart and shutdown, and compares Git state and file hashes. Review the generated sample library.png before updating docs/library.png.
+Close any previous test build first. The installed edition can stay open because the smoke build uses a different window class. Test.ps1 creates two local sites, a temporary Git repository with both staged and unstaged changes, and an isolated user profile. The smoke build exercises the actual window and preview controls. It captures the sample library for documentation, checks port conflicts, history, navigation, pause, restart and shutdown, and compares Git state and file hashes. Review the generated sample library.png before updating docs/library.png.
+
+The UI tests compare the frontmost visible child window's bounds with the expected viewport in physical pixels. An HTTP response, a navigation event and a successful WebView2 capture can all occur while the shell still covers the page. Before distribution, also open both sites in a visible release window. Maximize, use Home, toggle the timeline and phone view, then close a dialog. Check that the page stays visible and accepts input.
 
 For an additional test of a trusted site already registered in WebDeck, run `.\build\Test-Preview.ps1 -ProjectName 'Sample'` with its unique name. This explicitly runs the current project and the preceding commit in a temporary profile with the user's normal PATH. Do not run it on unknown code. The scripts use the smoke feature for testing only. **Always package after smoke tests** to restore the normal build.
 

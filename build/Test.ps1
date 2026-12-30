@@ -1,8 +1,8 @@
 # Tests on disposable local projects, never on a registered website.
 $ErrorActionPreference='Stop'
-if(Get-Process -Name WebDeck -ErrorAction SilentlyContinue){throw 'Close WebDeck before testing.'}
 function Test-ExitCode {if($LASTEXITCODE){throw "Unexpected exit $LASTEXITCODE"}}
 $target=(cargo metadata --format-version 1 --no-deps --locked |ConvertFrom-Json).target_directory
+if(Get-Process -Name WebDeck -ErrorAction SilentlyContinue|Where-Object Path -eq "$target\release\WebDeck.exe"){throw 'Close the test build before testing.'}
 $qa=Join-Path $PWD ('tmp\qa-'+[guid]::NewGuid().ToString('N').Substring(0,8))
 New-Item -ItemType Directory -Force "$qa\WebDeck","$qa\One","$qa\Two","$qa\Two-extra"|Out-Null
 '<h1>Sample</h1>'|Set-Content "$qa\Two-extra\index.html" -Encoding utf8
@@ -22,13 +22,24 @@ Invoke-TestCommit "Latest homepage"
 git -C "$qa\One" add index.html
 '<h1>Pending change</h1>'|Set-Content "$qa\One\index.html" -Encoding utf8
 '<h1>Draft only</h1>'|Set-Content "$qa\One\draft.html" -Encoding utf8
-'<h1>Separate project</h1>'|Set-Content "$qa\Two\index.html" -Encoding utf8
+@'
+<!doctype html><style>body{height:400vh}</style><h1>Separate project</h1>
+<script>
+// Only report success after scrolling back up in the same document.
+window.addEventListener('load',()=>{
+    scrollTo(0,600)
+    if(scrollY>0) addEventListener('scroll',()=>{
+        if(scrollY===0) location.hash='returned-to-top'
+    })
+})
+</script>
+'@|Set-Content "$qa\Two\index.html" -Encoding utf8
 $before=(git -C "$qa\One" status --porcelain=v1) -join '|'
 $beforeIndex=git -C "$qa\One" ls-files -s
 $beforeFile=(Get-FileHash "$qa\One\index.html").Hash
 @{node=$node;git=$git;lang='cs';projects=@(
  @{id=1;name='Greenfield';root="$qa\One";path='/';port=18483}
- @{id=2;name='Northline';root="$qa\Two";path='/';port=18483}
+ @{id=2;name='Northline';root="$qa\Two";path='/?lang=cs';port=18483}
 )}|ConvertTo-Json -Depth 5 |Set-Content "$qa\WebDeck\projects.json" -Encoding utf8
 cargo build --release --locked --features smoke;Test-ExitCode
 $exe=Join-Path $target 'release\WebDeck.exe'
@@ -45,7 +56,7 @@ try{
     Get-Content "$qa\out.txt"
     $p=Start-Process -FilePath $exe -WindowStyle Hidden -PassThru
     "$qa PID=$($p.Id)"
-    if(!$p.WaitForExit(45000)){if($p.Path -eq $exe){$p.Kill();$p.WaitForExit()};throw "Test process timed out $($p.Id)"}
+    if(!$p.WaitForExit(70000)){if($p.Path -eq $exe){$p.Kill();$p.WaitForExit()};throw "Test process timed out $($p.Id)"}
     $result=Get-Content "$qa\WebDeck\smoke-result.json" -Raw|ConvertFrom-Json
     $result |ConvertTo-Json -Depth 7
     if(!$result.ok -or $p.ExitCode){throw 'UI test failed'}

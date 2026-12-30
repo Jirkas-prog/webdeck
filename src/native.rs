@@ -1,4 +1,5 @@
 use crate::model::{home, Result};
+use crate::screen::{overlay_regions, Fullscreen};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::{json, Value};
 use std::{
@@ -13,10 +14,13 @@ use windows::{
         Foundation::*,
         Graphics::Gdi::GetSysColorBrush,
         System::{Com::*, LibraryLoader::GetModuleHandleW},
-        UI::{HiDpi::*, WindowsAndMessaging::*},
+        UI::{HiDpi::*, Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
     },
 };
+#[cfg(not(feature = "smoke"))]
 const CLASS: PCWSTR = w!("WebDeck.Main.1");
+#[cfg(feature = "smoke")]
+const CLASS: PCWSTR = w!("WebDeck.Test.1");
 const TICK: u32 = WM_APP + 10;
 #[cfg(feature = "smoke")]
 fn trace(m: &str) {
@@ -107,6 +111,57 @@ unsafe fn controller(
 fn allowed(url: &str, port: u16) -> bool {
     url == "about:blank" || (port > 0 && url.starts_with(&format!("http://127.0.0.1:{port}/")))
 }
+const ZOOM: [u32; 17] = [
+    25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500,
+];
+fn zoom_step(current: u32, step: i64) -> u32 {
+    if step == 0 {
+        100
+    } else if step > 0 {
+        ZOOM.into_iter().find(|&v| v > current).unwrap_or(500)
+    } else {
+        ZOOM.into_iter().rev().find(|&v| v < current).unwrap_or(25)
+    }
+}
+unsafe fn zoom_percent(controller: &ICoreWebView2Controller) -> windows::core::Result<u32> {
+    let mut factor = 1.0;
+    controller.ZoomFactor(&mut factor)?;
+    Ok((factor * 100.0).round() as u32)
+}
+unsafe fn shortcuts(ctrl: &ICoreWebView2Controller, hwnd: HWND, tx: Sender<Value>) -> Result<()> {
+    let mut token = Default::default();
+    ctrl.add_AcceleratorKeyPressed(
+        &AcceleratorKeyPressedEventHandler::create(Box::new(move |_, args| {
+            let Some(a) = args else { return Ok(()) };
+            let mut key = 0;
+            let mut kind = COREWEBVIEW2_KEY_EVENT_KIND::default();
+            a.KeyEventKind(&mut kind)?;
+            if kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN {
+                return Ok(());
+            }
+            a.VirtualKey(&mut key)?;
+            let ctrl = GetKeyState(VK_CONTROL.0 as i32) < 0;
+            let fullscreen = GetWindowLongW(hwnd, GWL_STYLE) as u32 & WS_CAPTION.0 == 0;
+            let command = match (VIRTUAL_KEY(key as u16), ctrl) {
+                (VK_F11, false) => "fullscreen",
+                (VK_ESCAPE, false) if fullscreen => "exit",
+                (VK_ADD | VK_OEM_PLUS, true) => "zoomIn",
+                (VK_SUBTRACT | VK_OEM_MINUS, true) => "zoomOut",
+                (VK_NUMPAD0 | VK_0, true) => "zoomReset",
+                _ => return Ok(()),
+            };
+            let mut status = COREWEBVIEW2_PHYSICAL_KEY_STATUS::default();
+            a.PhysicalKeyStatus(&mut status)?;
+            a.SetHandled(true)?;
+            if !status.WasKeyDown.as_bool() || command.starts_with("zoom") {
+                let _ = tx.send(json!({"type":"shortcut","command":command}));
+            }
+            Ok(())
+        })),
+        &mut token,
+    )?;
+    Ok(())
+}
 fn preview_png(stream: &IStream) -> Result<String> {
     unsafe {
         let mut size = 0u64;
@@ -127,8 +182,12 @@ fn preview_png(stream: &IStream) -> Result<String> {
     }
 }
 pub struct Views {
+    hwnd: HWND,
+    screen: Option<Fullscreen>,
+    clipped: bool,
     shell: ICoreWebView2,
     site: ICoreWebView2,
+    preview_host: HWND,
     viewer: ICoreWebView2Controller,
     port: Rc<Cell<u16>>,
     first_page: Rc<Cell<bool>>,
@@ -143,11 +202,49 @@ impl Views {
         SHELL.with(|c| *c.borrow_mut() = Some(ctrl.clone()));
         resize(hwnd);
         ctrl.SetIsVisible(true)?;
-        let viewer = controller(&env, hwnd)?;
+        // Two WebView2 controls sharing a parent can paint in the wrong order.
+        // Give the preview its own clipped child and position that child explicitly.
+        let preview_host = CreateWindowExW(
+            WINDOW_EX_STYLE(0),
+            w!("STATIC"),
+            None,
+            WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
+            0,
+            0,
+            1,
+            1,
+            hwnd,
+            None,
+            GetModuleHandleW(None)?,
+            None,
+        )?;
+        let viewer = controller(&env, preview_host)?;
         viewer.SetIsVisible(false)?;
         let site = viewer.CoreWebView2()?;
         let port = Rc::new(Cell::new(0));
         let mut token = Default::default();
+        for controller in [&ctrl, &viewer] {
+            shortcuts(controller, hwnd, tx.clone())?;
+        }
+        let sender = tx.clone();
+        viewer.add_ZoomFactorChanged(
+            &ZoomFactorChangedEventHandler::create(Box::new(move |v, _| {
+                if let Some(v) = v {
+                    let _ = sender
+                        .send(json!({"type":"zoom","percent":zoom_percent(&v)?,"changed":true}));
+                }
+                Ok(())
+            })),
+            &mut token,
+        )?;
+        let sender = tx.clone();
+        viewer.add_GotFocus(
+            &FocusChangedEventHandler::create(Box::new(move |_, _| {
+                let _ = sender.send(json!({"type":"siteFocus"}));
+                Ok(())
+            })),
+            &mut token,
+        )?;
         for browser in [&site, &shell] {
             let prefs = browser.Settings()?;
             prefs.SetIsStatusBarEnabled(false)?;
@@ -306,8 +403,12 @@ impl Views {
         trace("starting shell");
         shell.NavigateToString(&HSTRING::from(html()))?;
         Ok(Self {
+            hwnd,
+            screen: None,
+            clipped: false,
             shell,
             site,
+            preview_host,
             viewer,
             active: 0,
             port,
@@ -322,9 +423,32 @@ impl Views {
                 .PostWebMessageAsJson(&HSTRING::from(msg.borrow().to_string()));
         }
     }
-    pub fn hide(&mut self) {
+    fn leave_fullscreen(&mut self) {
+        if self.screen.take().is_some() {
+            self.send(json!({"type":"fullscreen","enabled":false}));
+        }
+    }
+    unsafe fn update_exit_button(&mut self) {
+        if self
+            .screen
+            .as_mut()
+            .is_some_and(|s| s.button.tick().is_err())
+        {
+            self.leave_fullscreen();
+            self.send(json!({"type":"error","error":"overlay"}));
+        }
+    }
+    fn conceal_preview(&mut self) -> Result<()> {
+        self.leave_fullscreen();
         unsafe {
-            let _ = self.viewer.SetIsVisible(false);
+            let _ = ShowWindow(self.preview_host, SW_HIDE);
+            self.viewer.SetIsVisible(false)?;
+        }
+        Ok(())
+    }
+    pub fn hide(&mut self) {
+        let _ = self.conceal_preview();
+        unsafe {
             if self.active != 0 {
                 let _ = self.site.Stop();
                 let _ = self.site.Navigate(w!("about:blank"));
@@ -376,7 +500,7 @@ impl Views {
         }
         Ok(())
     }
-    pub fn controls(&self, msg: &Value) -> Result<()> {
+    pub fn controls(&mut self, msg: &Value) -> Result<()> {
         if msg["action"] == "snapshot" {
             return self.snapshot(msg);
         }
@@ -385,11 +509,38 @@ impl Views {
         }
         unsafe {
             match msg["action"].as_str().unwrap_or_default() {
+                "fullscreen" if msg["id"] == self.active => {
+                    if msg["enabled"] == true && self.screen.is_none() {
+                        let label = msg["label"].as_str().unwrap_or("Exit full screen (Esc)");
+                        self.screen = Some(Fullscreen::enter(self.hwnd, label)?);
+                        self.send(json!({"type":"fullscreen","enabled":true}));
+                        let _ = self
+                            .viewer
+                            .MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+                    } else if msg["enabled"] == false {
+                        self.leave_fullscreen();
+                    }
+                }
+                "zoom" if msg["id"] == self.active => {
+                    let step = msg["step"].as_i64();
+                    if let Some(step) = step {
+                        let target = zoom_step(zoom_percent(&self.viewer)?, step);
+                        self.viewer.SetZoomFactor(target as f64 / 100.)?;
+                    }
+                    self.send(json!({"type":"zoom","percent":zoom_percent(&self.viewer)?,"changed":step.is_some()}));
+                }
                 "back" => self.site.GoBack()?,
                 "forward" => self.site.GoForward()?,
                 "reload" => self.site.Reload()?,
+                "scrollTop" if msg["id"] == self.active => self.site.ExecuteScript(
+                    w!("window.scrollTo({top:0,left:0,behavior:'instant'})"),
+                    None,
+                )?,
                 "devtools" => self.site.OpenDevToolsWindow()?,
                 "rect" => {
+                    if (msg["full"] == true) != self.screen.is_some() {
+                        return Ok(());
+                    }
                     let px = |key: &str| {
                         msg[key]
                             .as_f64()
@@ -397,18 +548,33 @@ impl Views {
                             .round()
                             .clamp(0., 32000.) as i32
                     };
-                    let r = RECT {
-                        left: px("x"),
-                        top: px("y"),
-                        right: px("right"),
-                        bottom: px("bottom"),
-                    };
-                    if r.right > r.left && r.bottom > r.top {
-                        self.viewer.SetBounds(r)?;
-                        self.viewer.SetIsVisible(true)?
-                    } else {
-                        self.viewer.SetIsVisible(false)?
+                    let (x, y) = (px("x"), px("y"));
+                    let (width, height) = (px("right") - x, px("bottom") - y);
+                    if width <= 0 || height <= 0 {
+                        return self.conceal_preview();
                     }
+                    let clipped = msg["holes"].as_array().is_some_and(|h| !h.is_empty());
+                    if clipped || self.clipped {
+                        overlay_regions(self.preview_host, width, height, &msg["holes"])?;
+                        self.clipped = clipped;
+                    }
+                    self.viewer.SetBounds(RECT {
+                        left: 0,
+                        top: 0,
+                        right: width,
+                        bottom: height,
+                    })?;
+                    SetWindowPos(
+                        self.preview_host,
+                        HWND_TOP,
+                        x,
+                        y,
+                        width,
+                        height,
+                        SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                    )?;
+                    self.viewer.NotifyParentWindowPositionChanged()?;
+                    self.viewer.SetIsVisible(true)?;
                 }
                 _ => (),
             }
@@ -421,6 +587,8 @@ pub fn html() -> String {
         include_str!("ui/app.js"),
         "\n",
         include_str!("ui/review.js"),
+        "\n",
+        include_str!("ui/display.js"),
         "\nsend('ready')\n"
     );
     #[cfg(feature = "smoke")]
@@ -439,10 +607,29 @@ pub fn html() -> String {
             concat!(
                 include_str!("ui/style.css"),
                 "\n",
-                include_str!("ui/review.css")
+                include_str!("ui/review.css"),
+                "\n",
+                include_str!("ui/display.css")
             ),
         )
         .replace("/*CODE*/", js)
+}
+// CapturePreview also works for an occluded control. Inspect the actual
+// stacking order, ignoring the test window's deliberately hidden parent.
+#[cfg(feature = "smoke")]
+unsafe fn front_layer(hwnd: HWND) -> Result<Value> {
+    let mut top = GetTopWindow(hwnd)?;
+    while GetWindowLongW(top, GWL_STYLE) as u32 & WS_VISIBLE.0 == 0 {
+        top = GetWindow(top, GW_HWNDNEXT)?;
+    }
+    let mut bounds = RECT::default();
+    GetWindowRect(top, &mut bounds)?;
+    let mut origin = POINT::default();
+    windows::Win32::Graphics::Gdi::ClientToScreen(hwnd, &mut origin).ok()?;
+    Ok(
+        json!({"type":"layer", "bounds":[bounds.left - origin.x, bounds.top - origin.y,
+        bounds.right - origin.x, bounds.bottom - origin.y]}),
+    )
 }
 pub fn window() -> Result<()> {
     unsafe {
@@ -502,8 +689,24 @@ pub fn window() -> Result<()> {
         SetTimer(hwnd, 1, 80, None);
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
+            if msg.hwnd == hwnd && msg.message == crate::exit_button::EXIT {
+                views.leave_fullscreen();
+                continue;
+            }
+            if msg.hwnd == hwnd
+                && msg.message == WM_TIMER
+                && msg.wParam.0 == crate::exit_button::FRAME_TIMER
+            {
+                views.update_exit_button();
+                continue;
+            }
             if msg.message == WM_TIMER && msg.hwnd == hwnd || msg.message == TICK {
                 while let Ok(m) = rx.try_recv() {
+                    #[cfg(feature = "smoke")]
+                    if m["action"] == "layer" {
+                        views.send(front_layer(hwnd)?);
+                        continue;
+                    }
                     #[cfg(feature = "smoke")]
                     if m["action"] == "capture" {
                         use windows::Win32::UI::Shell::SHCreateStreamOnFileEx;
@@ -538,6 +741,7 @@ pub fn window() -> Result<()> {
                     }
                 }
                 app.poll(&mut views);
+                views.update_exit_button();
             } else {
                 let _ = TranslateMessage(&msg);
                 DispatchMessageW(&msg);
@@ -557,6 +761,18 @@ pub fn window() -> Result<()> {
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn zoom_steps_cover_native_wheel_values_and_limits() {
+        for (now, step, expected) in [
+            (25, -1, 25),
+            (500, 1, 500),
+            (113, -1, 110),
+            (113, 1, 125),
+            (80, 0, 100),
+        ] {
+            assert_eq!(super::zoom_step(now, step), expected);
+        }
+    }
     #[test]
     fn only_the_selected_loopback_site() {
         assert!(!super::allowed("http://127.0.0.1:80861/", 8086));

@@ -12,6 +12,49 @@ async function smoke(){
     }
     steps.push(name)
  }
+ async function checkLayer(name,site=true){
+    await settle()
+    const r=site?$('#viewport').getBoundingClientRect():{left:0,top:0,right:innerWidth,bottom:innerHeight}
+    const expected=[r.left,r.top,r.right,r.bottom].map(n=>Math.round(n*devicePixelRatio))
+    const start=messages.length
+    send('layer')
+    const layer=()=>messages.slice(start).find(m=>m.type==='layer')
+    await wait(name,layer)
+    if(layer().bounds.some((n,i)=>Math.abs(n-expected[i])>Math.ceil(devicePixelRatio)))
+       throw Error(name+' expected '+expected+' but top window covers '+layer().bounds)
+ }
+ async function checkDisplay(){
+    const url=nav.url,port=state(selected).port
+    const before=[innerWidth,innerHeight]
+    click('nav [data-a="display"]')
+    if(viewPanel.hidden||!viewPanel.innerText.includes(config.lang==='cs'?'Přiblížení':'Zoom'))throw Error('Missing zoom controls')
+    click('[data-a="zoomIn"]')
+    await wait('zoom in with percentage',()=>zoom>100&&$('#zoomReadout').textContent===zoom+' %')
+    click('[data-a="zoomOut"]')
+    await wait('zoom out',()=>zoom===100)
+    click('[data-a="zoomOut"]')
+    await wait('zoom below default',()=>zoom<100)
+    click('#zoomValue')
+    await wait('reset zoom',()=>zoom===100&&!$('#zoomReadout').textContent)
+    click('#viewPanel [data-a="fullscreen"]')
+    await wait('fullscreen menu',()=>full&&viewPanel.hidden&&$('.bar').offsetHeight===0&&$('#drawer').offsetHeight===0)
+    await checkLayer('full monitor preview')
+    receive({type:'shortcut',command:'fullscreen'})
+    await wait('restore window and timeline',()=>!full&&innerWidth===before[0]&&innerHeight===before[1]&&$('.track').offsetHeight)
+    click('nav [data-a="fullscreen"]')
+    await wait('fullscreen toolbar',()=>full)
+    receive({type:'shortcut',command:'exit'})
+    await wait('exit keeps running page',()=>!full&&nav.url===url&&state(selected).port===port)
+    await checkLayer('restored preview in front')
+ }
+ function checkOrder(){
+    const items=[...document.querySelectorAll('.track .tile[data-hash]')]
+    const h=repo(selected)
+    if(items.some((item,i)=>i>0&&(item.getBoundingClientRect().left<=items[i-1].getBoundingClientRect().left||
+       Number(h.byHash.get(item.dataset.hash).time)>Number(h.byHash.get(items[i-1].dataset.hash).time))))
+       throw Error('Expected newest at the left')
+    steps.push('newest commits on the left')
+ }
  try{
     await wait('configuration loaded',()=>config.projects.length)
     if(config.projects.length===1){
@@ -29,8 +72,10 @@ async function smoke(){
        }
        click('.card [data-a="run"]')
        await wait('local site',()=>state(id).status==='running'&&loaded()&&nav.url)
+       await checkLayer('homepage in front')
        click('[data-a="toggle"]')
        await wait('all commits',()=>document.querySelectorAll('.tile').length===repo(id).commits.length+1)
+       checkOrder()
        const h=repo(id)
        const pick=async (key,hash,name)=>{
           const n=loaded()
@@ -95,6 +140,7 @@ async function smoke(){
           return
        }
        if(project(id).name==='BranchLab'&&h.refs.some(r=>r.name==='experiment/night')){
+          await checkDisplay()
           const count=()=>document.querySelectorAll('.tile[data-hash]').length
           const assertFits=key=>{
              const el=$(key)
@@ -145,6 +191,7 @@ async function smoke(){
           choose('first')
           if(count()!==5)throw Error('First-parent count '+count())
           choose('tags')
+          checkOrder()
           if(count()!==3)throw Error('Tag count')
           const tag=h.refs.find(r=>r.name==='milestone/lagoon')
           $('#filter').value='milestone/lagoon'
@@ -161,6 +208,7 @@ async function smoke(){
           await settle()
           click('nav [data-a="snap"]')
           await wait('compare night snapshot',()=>modal.open&&$('#layerA img')?.naturalWidth&&$('#layerB img')?.naturalWidth)
+          await checkLayer('comparison above preview',false)
           if($('#layerA img').src===$('#layerB img').src)throw Error('Identical images')
           if($('#pairFrame.paired'))throw Error('Unstable viewport at merge boundary')
           assertFits('dialog .popfoot')
@@ -176,7 +224,7 @@ async function smoke(){
           click('dialog [data-a="replaceA"]')
           await wait('replace reference',()=>!modal.open&&reference.hash===variant.hash)
           click('nav [data-a="size"]')
-          await settle()
+          await checkLayer('phone in front after comparison')
           click('nav [data-a="snap"]')
           await wait('phone and desktop side by side',()=>modal.open&&$('#pairFrame.paired')&&$('#layerA img').naturalWidth>$('#layerB img').naturalWidth)
           click('dialog [data-a="cancel"]')
@@ -225,6 +273,7 @@ async function smoke(){
     await wait('removed from library',()=>!modal.open&&config.projects.length===2)
     click('.card [data-a="run"]')
     await wait('first server',()=>state(1).status==='running'&&messages.some(m=>m.type==='loaded'&&m.success)&&nav.url)
+    await checkLayer('first homepage in front')
     $('#url').value='/index.html?more=1'
     $('#url').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))
     await wait('local path',()=>nav.url?.endsWith('?more=1')&&nav.back)
@@ -232,8 +281,16 @@ async function smoke(){
     await wait('back to first page',()=>nav.url?.endsWith('/')&&!nav.back&&nav.forward)
     click('[data-a="forward"]')
     await wait('forward navigation',()=>nav.url?.endsWith('?more=1')&&nav.back)
+    click('[data-a="home"]')
+    await wait('home returns to entry page',()=>nav.url?.endsWith('/')&&nav.back)
+    await checkLayer('homepage in front after Home')
+    click('[data-a="back"]')
+    await wait('back from home',()=>nav.url?.endsWith('?more=1')&&nav.forward)
     click('[data-a="toggle"]')
     await wait('timeline',()=>document.querySelectorAll('.tile').length===3)
+    checkOrder()
+    await checkDisplay()
+    await checkLayer('preview above open timeline')
     const original=nav.url,port=state(1).port
     click('.version:last-child .tile')
     click('[data-a="cancelSwitch"]')
@@ -252,12 +309,20 @@ async function smoke(){
     await wait('working after fallback',()=>!state(1).hash&&state(1).status==='running'&&nav.url)
     click('[data-a="pause"]')
     await wait('pause',()=>state(1).status==='paused')
+    await checkLayer('pause hides preview',false)
     click('nav [data-a="run"]')
     await wait('resume',()=>state(1).status==='running')
+    await checkLayer('resumed preview in front')
     click('[data-a="library"]')
     click('article[data-id="2"] [data-a="run"]')
     await wait('two servers',()=>state(2).status==='running'&&state(1).status==='running'&&state(1).port!==state(2).port)
     await wait('second preview ready',()=>nav.url?.includes(':'+state(2).port+'/'))
+    await checkLayer('second homepage in front')
+    const secondHome=nav.url
+    if(!secondHome.endsWith('/?lang=cs'))throw Error('Missing start query')
+    click('[data-a="home"]')
+    await wait('Home scrolls existing start page to top',()=>nav.url===secondHome+'#returned-to-top')
+    if(messages.filter(m=>m.type==='loaded'&&m.url===secondHome).length>1)throw Error('Home reloaded the page')
     click('nav [data-a="snap"]')
     await wait('second project snapshot',()=>reference?.id===2)
     click('nav [data-a="stop"]')
