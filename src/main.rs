@@ -9,6 +9,7 @@ mod offline;
 mod retrieve;
 mod screen;
 mod server;
+mod storage;
 fn main() -> model::Result<()> {
     let args: Vec<_> = std::env::args().collect();
     if args.get(1).map(String::as_str) == Some("--worker") {

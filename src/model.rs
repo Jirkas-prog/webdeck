@@ -96,25 +96,24 @@ pub fn home() -> PathBuf {
 }
 impl Config {
     pub fn load() -> Result<Self> {
-        let file = home().join("projects.json");
-        if !file.exists() {
-            return Ok(Config {
-                lang: "cs".into(),
-                ..Default::default()
-            });
-        }
-        let mut c: Config = serde_json::from_slice(&fs::read(file)?)?;
+        Self::load_from(&home())
+    }
+    fn load_from(dir: &Path) -> Result<Self> {
+        let file = dir.join("projects.json");
+        let mut c: Config = crate::storage::load(&file, |cfg: &Self| {
+            let mut ids = std::collections::BTreeSet::new();
+            cfg.projects
+                .iter()
+                .all(|p| p.id != 0 && ids.insert(p.id) && p.root.is_absolute())
+        })?
+        .unwrap_or_default();
         if c.lang != "en" {
             c.lang = "cs".into()
         }
         Ok(c)
     }
     pub fn persist(&self) -> Result<()> {
-        let dir = home();
-        fs::create_dir_all(&dir)?;
-        let tmp = dir.join("projects.json.new");
-        fs::write(&tmp, serde_json::to_vec_pretty(&self)?)?;
-        fs::rename(tmp, dir.join("projects.json"))?;
+        crate::storage::save(&home().join("projects.json"), self)?;
         Ok(())
     }
     pub fn get(&self, id: u64) -> Result<&Project> {
@@ -394,6 +393,37 @@ mod tests {
         assert!(loaded.favorites[&42].contains(&hash));
         loaded.set_favorite(42, &hash, false).unwrap();
         assert!(loaded.favorites.is_empty())
+    }
+    #[test]
+    fn recover_projects_and_favorites_without_touching_missing_drives() {
+        let home = std::env::temp_dir().join(format!("webdeck-recovery-{}", std::process::id()));
+        fs::create_dir(&home).unwrap();
+        let config = home.join("projects.json");
+        let project = Project {
+            id: 7,
+            name: "Český projekt".into(),
+            root: home.join("unmounted"),
+            port: 8765,
+            path: "/post".into(),
+        };
+        let mut c = Config {
+            lang: "en".into(),
+            theme: Theme::Dark,
+            projects: vec![project],
+            ..Default::default()
+        };
+        c.favorites.entry(7).or_default().insert("e".repeat(40));
+        fs::write(&config, serde_json::to_vec(&c).unwrap()).unwrap();
+        Config::load_from(&home).unwrap();
+        fs::write(&config, b"{").unwrap();
+        let restored = Config::load_from(&home).unwrap();
+        assert_eq!(restored.projects[0].name, "Český projekt");
+        assert_eq!(restored.projects[0].port, 8765);
+        assert_eq!(restored.favorites, c.favorites);
+        assert_eq!(restored.theme, Theme::Dark);
+        assert_eq!(restored.lang, "en");
+        assert!(!home.join("unmounted").exists());
+        fs::remove_dir_all(home).unwrap();
     }
     #[test]
     fn data_roundtrip() {

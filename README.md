@@ -2,7 +2,7 @@
 
 Run local websites and browse their Git history in one Windows window. Select a project, open **Timeline** and choose a commit to compare it with your work in progress.
 
-**Windows x64** · **English / Čeština** · [Download Setup](https://github.com/Jirkas-prog/webdeck/releases/download/v1.5.0/WebDeck-Setup.exe) · [MSI, portable ZIP and checksums](https://github.com/Jirkas-prog/webdeck/releases/tag/v1.5.0) · [Jirka Store](https://github.com/Jirkas-prog/Jirkas-prog/blob/main/store.md)
+**Windows x64** · **English / Čeština** · [Download Setup](https://github.com/Jirkas-prog/webdeck/releases/download/v1.6.0/WebDeck-Setup.exe) · [MSI, portable ZIP and checksums](https://github.com/Jirkas-prog/webdeck/releases/tag/v1.6.0) · [Jirka Store](https://github.com/Jirkas-prog/Jirkas-prog/blob/main/store.md)
 
 ![WebDeck showing two sample projects and recent commits](docs/library.png)
 
@@ -60,12 +60,12 @@ Only run code you trust. A Vite project can execute code with your account's per
 
 ## Maintenance
 
-Close WebDeck before updating. Run the newer MSI, or replace the extracted portable files as a set. Remove the installed edition in **Settings → Apps → Installed apps**. Your project folders and local preferences remain available.
+Close WebDeck before updating. Run the newer MSI, or replace the extracted portable files as a set. Remove the installed edition in **Settings → Apps → Installed apps**. Your project folders and local preferences remain available. A local recovery database protects the project list, ports, favorites and settings. WebDeck waits for you to start a preview after a restart.
 
 [User guide](docs/USER-GUIDE.md) · [Building and testing](docs/DEVELOPMENT.md)
 
 ## Verification and credits
 
-The Windows builds are unsigned. Compare the output of `Get-FileHash .\WebDeck-Setup.exe -Algorithm SHA256` with [SHA256SUMS.txt](https://github.com/Jirkas-prog/webdeck/releases/download/v1.5.0/SHA256SUMS.txt) before running a manual download.
+The Windows builds are unsigned. Compare the output of `Get-FileHash .\WebDeck-Setup.exe -Algorithm SHA256` with [SHA256SUMS.txt](https://github.com/Jirkas-prog/webdeck/releases/download/v1.6.0/SHA256SUMS.txt) before running a manual download.
 
 The screenshots show fictional sites. The [icon generator](build/icon.ps1) creates the original WebDeck icon. The project specifies no separate open-source license for its own code or artwork. Third-party components retain their licenses. Each distribution includes THIRD-PARTY.txt and COPYRIGHT-library.html.

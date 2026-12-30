@@ -122,3 +122,7 @@ Stop a project before using the three dots to edit its folder, name, port or pat
 Close WebDeck, then install the newer MSI or replace all extracted portable files. To uninstall, use Windows **Settings → Apps → Installed apps**. For the portable edition, delete the extracted program folder. Keep your websites separate from the program folder.
 
 Preferences live in `%LOCALAPPDATA%\WebDeck\projects.json`. This file contains local paths, the library and favorite commit IDs. It remains after uninstall. The same directory also stores WebView2 browsing data and temporary sessions. After an interrupted exit, reopen WebDeck to clean up old sessions.
+
+WebDeck reads a valid `projects.json` first and keeps a recovery copy in `state.redb` beside it. Both files live outside the installation directory. The first load imports your existing library. Subsequent saves update the database. If the JSON is missing or invalid, WebDeck tries the saved copy, including projects on disconnected drives. Reconnect a drive before starting its site.
+
+To back up the library, close WebDeck and copy both files together. Keep this backup private. Website sources, Git objects, snapshots and running processes are outside the database. Reopen previews explicitly after signing in.

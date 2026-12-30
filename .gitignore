@@ -4,3 +4,5 @@
 /target/
 /examples/BranchLab/
 *.log
+*.redb
+*.redb.*

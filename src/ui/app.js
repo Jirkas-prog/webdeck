@@ -123,7 +123,7 @@ function library(){
  <div class="grid">${list.map(card).join('')}${!query?`<button class="new" data-a="add"><span>${icon('add')}</span><strong>${add}</strong><small>${t('Vyber složku s webem','Choose a website folder')}</small></button>`:''}</div>
  ${!list.length&&query?`<p>${t('Žádný odpovídající projekt.','No matching projects.')}</p>`:''}
  <section id="recent"></section></section>
- <footer><i class="led ${n?'on':''}"></i>${n?t('Aktivní projekty','Active projects')+' · '+n:t('Všechny servery jsou vypnuté','All servers stopped')}<div class="grow"></div>${n?btn('stopAll','stop',t('Zastavit vše','Stop all'),t('Zastavit vše','Stop all')):'WebDeck 1.5.0'}</footer>`
+ <footer><i class="led ${n?'on':''}"></i>${n?t('Aktivní projekty','Active projects')+' · '+n:t('Všechny servery jsou vypnuté','All servers stopped')}<div class="grow"></div>${n?btn('stopAll','stop',t('Zastavit vše','Stop all'),t('Zastavit vše','Stop all')):'WebDeck 1.6.0'}</footer>`
  recent()
 }
 function recent(){
@@ -388,7 +388,7 @@ function settings(){
  ${[['system',t('Podle systému','System')],['light',t('Světlý','Light')],['dark',t('Tmavě modrý','Dark blue')]].map(([key,title])=>`<option value="${key}" ${config.theme===key?'selected':''}>${title}</option>`).join('')}</select></label>
  ${input('Node.js · node.exe','node',config.node,true)}${input('Git · git.exe','git',config.git,true)}
  <p>${t('Prázdná cesta použije nástroje ze systému. Doporučený je Node.js 24. Po zavření WebDecku se zastaví všechny jeho servery a odstraní se dočasné revize.','Leave paths empty to use system tools. Node.js 24 is recommended. Closing WebDeck stops its servers and removes temporary revisions.')}</p>`,
- `WebDeck 1.5.0<div class="grow"></div>${cancel()}${save('prefs')}`)
+ `WebDeck 1.6.0<div class="grow"></div>${cancel()}${save('prefs')}`)
 }
 
 
