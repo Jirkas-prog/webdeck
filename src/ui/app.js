@@ -90,42 +90,7 @@ function controls(id,full=false){
  const pause=t('Pozastavit','Pause')
  return `<div class="controls" data-id="${id}">${s==='running'?btn('pause','pause',pause,full?pause:'','class="sub"'):btn('run','play',play,full?play:'',`class="primary" ${loading(id)?'disabled':''}`)}${btn('stop','stop',t('Zastavit','Stop'),'',`class="stop" ${active(id)?'':'disabled'}`)}</div>`
 }
-function header(){
- return `<header><b class="brand"><svg viewBox="0 0 40 40"><defs><linearGradient id="lg" x2=".3" y2="1"><stop stop-color="#48d4ff"/><stop offset="1" stop-color="#1564ff"/></linearGradient></defs><rect x="1" y="1" width="38" height="38" rx="10" stroke="#92e5ff" fill="url(#lg)"/><rect x="7" y="8" width="26" height="22" rx="3" fill="white"/><path stroke="#267bf7" stroke-width="2.1" d="M10 11h2m1 0h2m1 0h2"/><path fill="#1168e0" d="M17 15v12l10-6z"/><path stroke="white" d="M10 34h20"/></svg>WebDeck</b><div class="grow"></div>${btn('library','folders',t('Projekty','Projects'),t('Projekty','Projects'),'class="tab"')}${btn('settings','settings',t('Nastavení','Settings'),t('Nastavení','Settings'))}</header>`
-}
-function artwork(id){
- const tone=['#1b67de','#047889','#5545bd','#1763ad'][config.projects.findIndex(p=>p.id===id)%4]
- return `<svg class="art" viewBox="0 0 460 116" preserveAspectRatio="xMidYMid slice" style="background:${tone}">
- <defs><linearGradient id="a${id}" x2=".8" y2="1"><stop stop-color="#34caff" stop-opacity=".93"/><stop offset="1" stop-color="#0660e1" stop-opacity=".02"/></linearGradient>
- <linearGradient id="b${id}" x2="0" y2="1"><stop stop-color="#132ea0" stop-opacity=".2"/><stop offset="1" stop-color="#081e58" stop-opacity=".86"/></linearGradient></defs>
- <path fill="url(#a${id})" d="M0 0h460v116H0z"/><circle fill="#ccf8ff" opacity=".8" cx="339" cy="43" r="20"/>
- <path fill="#a5deff" opacity=".52" d="M0 85l57-44 37 29 42-46 60 41 75-42 55 42 39-12 41 29 54-44v78H0Z"/>
- <path fill="#c4f7ff" opacity=".64" d="M103 60l33-36 37 25-32-12 5 12-11-8zm128-14 40-23 27 21-30-10-10 9 1-8z"/>
- <path fill="#0064cc" opacity=".64" d="M0 49l68 34 65-19 48 22 89-31 50 25 64-43 76 41v38H0z"/>
- <path fill="url(#b${id})" d="M0 65l88 26 49-6 75 13 83-23 31 12 86-47 48 13v63H0z"/>
- <g fill="none" stroke="#fff" opacity=".65" stroke-width="1.5"><path d="M-5 98C95 64 211 115 289 67S405 44 465 8" stroke-dasharray="4 5"/><circle cx="289" cy="67" r="5" fill="#fff"/><circle cx="289" cy="67" r="11"/></g></svg>`
-}
-function card(p){
- const id=p.id,s=state(id),port=s.port||p.port, running=active(id)
- return `<article data-id="${id}" class="card"><button class="cover" data-a="open" aria-label="${esc(p.name)}">${artwork(id)}<span class="engine">${icon('code')}${esc(p.engine)}</span>${status(id)}</button>
- <div class="details"><div class="row"><button data-a="open" class="name">${esc(p.name)}</button>${btn('edit','more',t('Upravit projekt','Edit project'),'',running?'disabled':'')}</div>
- <div class="path" title="${esc(p.root)}">${esc(p.root)}</div>
- <div class="row bottom"><button class="text" data-a="history">${icon('git')}<span>${s.hash?s.hash.slice(0,7):':'+port}</span></button><div class="grow"></div>${controls(id,true)}</div></div></article>`
-}
-function library(){
- const list=config.projects.filter(p=>fold(p.name+' '+p.root).includes(fold(query)))
- const add=t('Přidat projekt','Add project')
- const n=config.projects.filter(p=>active(p.id)).length
- if(!list.some(p=>p.id===focusId))focusId=list[0]?.id||0
- app.innerHTML=header()+`<section class="library"><div class="row tools"><h1>${t('Moje projekty','My projects')}</h1><span class="number">${config.projects.length}</span><div class="grow"></div>
- ${config.projects.length>1?`<label class="search">${icon('search')}<input id="find" placeholder="${t('Hledat projekty','Find projects')}" value="${esc(query)}"></label>`:''}
- ${btn('add','add',add,add,'class="primary"')}</div>
- <div class="grid">${list.map(card).join('')}${!query?`<button class="new" data-a="add"><span>${icon('add')}</span><strong>${add}</strong><small>${t('Vyber složku s webem','Choose a website folder')}</small></button>`:''}</div>
- ${!list.length&&query?`<p>${t('Žádný odpovídající projekt.','No matching projects.')}</p>`:''}
- <section id="recent"></section></section>
- <footer><i class="led ${n?'on':''}"></i>${n?t('Aktivní projekty','Active projects')+' · '+n:t('Všechny servery jsou vypnuté','All servers stopped')}<div class="grow"></div>${n?btn('stopAll','stop',t('Zastavit vše','Stop all'),t('Zastavit vše','Stop all')):'WebDeck 1.6.0'}</footer>`
- recent()
-}
+function library(){shelf.show()}
 function recent(){
  const block=$('#recent'),id=focusId,p=project(id)
  if(!block||!p)return
@@ -193,7 +158,9 @@ function render(){
  ${btn('fullscreen','fullscreen',t('Celá obrazovka (F11)','Full screen (F11)'),'',running?'':'disabled')}
  ${btn('devtools','code',t('Vývojářské nástroje','Developer tools'),'',running?'':'disabled')}
  ${btn('log','terminal',t('Výpis serveru','Server log'))}
+ ${btn('barOut','minus',t('Oddálit','Zoom out'),'',running?'':'disabled')}
  <button data-a="display" aria-expanded="false" aria-controls="viewPanel" title="${t('Zobrazení a přiblížení','View and zoom')}" aria-label="${t('Zobrazení a přiblížení','View and zoom')}" ${running?'':'disabled'}><span id="zoomReadout"></span>${icon('more')}</button>
+  ${btn('barIn','plus',t('Přiblížit','Zoom in'),'',running?'':'disabled')}
  <em></em>${controls(id)}</nav>
  <div class="canvas ${wide?'mobile':''}">${running?`<div id="viewport"><span>${t('Načítám web…','Loading website…')}</span></div>`:`<section class="notice">
  <span class="bigicon ${loading(id)?'spin':''}">${icon(failed?'terminal':paused?'pause':loading(id)?'refresh':'world')}</span>
@@ -388,7 +355,7 @@ function settings(){
  ${[['system',t('Podle systému','System')],['light',t('Světlý','Light')],['dark',t('Tmavě modrý','Dark blue')]].map(([key,title])=>`<option value="${key}" ${config.theme===key?'selected':''}>${title}</option>`).join('')}</select></label>
  ${input('Node.js · node.exe','node',config.node,true)}${input('Git · git.exe','git',config.git,true)}
  <p>${t('Prázdná cesta použije nástroje ze systému. Doporučený je Node.js 24. Po zavření WebDecku se zastaví všechny jeho servery a odstraní se dočasné revize.','Leave paths empty to use system tools. Node.js 24 is recommended. Closing WebDeck stops its servers and removes temporary revisions.')}</p>`,
- `WebDeck 1.6.0<div class="grow"></div>${cancel()}${save('prefs')}`)
+ `WebDeck 1.7.0<div class="grow"></div>${cancel()}${save('prefs')}`)
 }
 
 
@@ -399,8 +366,10 @@ function logBox(log){
 document.addEventListener('click',e=>{
  const b=e.target.closest('button[data-a]');if(!b||b.disabled)return
  const action=b.dataset.a,id=+(b.closest('[data-id]')?.dataset.id||selected||focusId),p=project(id),s=state(id)
+ if(shelf.action(action,b))return
  switch(action){
  case 'display':showDisplay(true);break
+ case 'barIn':case 'barOut':displayAction(action==='barIn'?'zoomIn':'zoomOut');break
  case 'fullscreen':case 'zoomIn':case 'zoomOut':case 'zoomReset':displayAction(action);break
  case 'library':scope='head';mergeFrom='';selected=0;nav={};send('hide');attached='';filter='';timeline=false;query='';render();requestHistory(focusId);break
  case 'add':editor(0);break
@@ -524,7 +493,11 @@ function receive(m){
  case 'snapshot':void receiveShot(m);break
  case 'history':
     waiting.delete(m.id);histories[m.id]=indexHistory(m)
-    if(selected===m.id)drawTimeline();else if(!selected&&focusId===m.id)recent()
+    if(selected===m.id)drawTimeline();else if(!selected){
+      const label=$('.shelf article[data-id="'+Number(m.id)+'"] .info button span')
+      if(label&&m.branch&&!state(m.id).hash)label.textContent=m.branch
+      if(focusId===m.id)recent()
+    }
     break
  case 'state':{
     const prior=state(m.id)

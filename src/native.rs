@@ -642,6 +642,8 @@ pub fn html(dark: bool) -> String {
         include_str!("ui/review.js"),
         "\n",
         include_str!("ui/display.js"),
+        "\n",
+        include_str!("ui/shelf.js"),
         "\nsend('ready')\n"
     );
     #[cfg(feature = "smoke")]
@@ -662,7 +664,9 @@ pub fn html(dark: bool) -> String {
                 "\n",
                 include_str!("ui/review.css"),
                 "\n",
-                include_str!("ui/display.css")
+                include_str!("ui/display.css"),
+                "\n",
+                include_str!("ui/shelf.css")
             ),
         )
         .replace("/*THEME*/", if dark { "dark" } else { "light" })

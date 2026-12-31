@@ -2,20 +2,20 @@
 
 Run local websites and browse their Git history in one Windows window. Select a project, open **Timeline** and choose a commit to compare it with your work in progress.
 
-**Windows x64** · **English / Čeština** · [Download Setup](https://github.com/Jirkas-prog/webdeck/releases/download/v1.6.0/WebDeck-Setup.exe) · [MSI, portable ZIP and checksums](https://github.com/Jirkas-prog/webdeck/releases/tag/v1.6.0) · [Jirka Store](https://github.com/Jirkas-prog/Jirkas-prog/blob/main/store.md)
+**Windows x64** · **English / Čeština** · [Download Setup](https://github.com/Jirkas-prog/webdeck/releases/download/v1.7.0/WebDeck-Setup.exe) · [MSI, portable ZIP and checksums](https://github.com/Jirkas-prog/webdeck/releases/tag/v1.7.0) · [Jirka Hub](https://github.com/Jirkas-prog/Jirkas-prog/blob/main/store.md)
 
 ![WebDeck showing two sample projects and recent commits](docs/library.png)
 
 ## Appearance
 
-Open **Settings → Appearance**, choose **System** (default), **Light** or **Dark blue**, then select **Save**. System tracks Windows while WebDeck is open. The selection applies to the library, preview controls, timeline and dialogs. Website colors and captured images stay unchanged.
+Use **Ctrl+K** to find a project, start or pause it from its card and open recent commits below the library. Expand the window for more columns and direct zoom controls in the preview.
 
-![WebDeck project library in dark mode](docs/dark.png)
+Open **Settings → Appearance**, choose **System** (default), **Light** or **Dark blue**, then select **Save**. System tracks Windows while WebDeck is open. The selection applies to the library, preview controls, timeline and dialogs. Website colors and captured images stay unchanged.
 
 ## Start here
 
 1. Use 64-bit Windows with [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), [Node.js 24](https://nodejs.org/en/download) and, for the timeline, [Git for Windows](https://git-scm.com/download/win).
-2. Find **WebDeck** in Jirka Store and download **WebDeck-Setup.exe**. Open the saved file and confirm installation for your Windows account. The separate MSI installs the same app. For portable use, extract the ZIP and run **WebDeck.exe** beside its DLL.
+2. In Jirka Hub, select **Install** or **Update** on the WebDeck card. For a manual installation, run **WebDeck-Setup.exe**. The separate MSI installs the same app. For portable use, extract the ZIP and run **WebDeck.exe** beside its DLL.
 3. Switch between Czech and English in **Settings**. Choose the Node and Git executables there if they are outside your system path.
 4. Choose **Add project**. Select a trusted Vite project with its dependencies already installed or a folder of static HTML files.
 5. Press **Start**. Open the bottom drawer to compare commits. Choose **Working tree** to return to today's files, including uncommitted changes.
@@ -66,6 +66,6 @@ Close WebDeck before updating. Run the newer MSI, or replace the extracted porta
 
 ## Verification and credits
 
-The Windows builds are unsigned. Compare the output of `Get-FileHash .\WebDeck-Setup.exe -Algorithm SHA256` with [SHA256SUMS.txt](https://github.com/Jirkas-prog/webdeck/releases/download/v1.6.0/SHA256SUMS.txt) before running a manual download.
+The Windows builds are unsigned. Compare the output of `Get-FileHash .\WebDeck-Setup.exe -Algorithm SHA256` with [SHA256SUMS.txt](https://github.com/Jirkas-prog/webdeck/releases/download/v1.7.0/SHA256SUMS.txt) before running a manual download.
 
 The screenshots show fictional sites. The [icon generator](build/icon.ps1) creates the original WebDeck icon. The project specifies no separate open-source license for its own code or artwork. Third-party components retain their licenses. Each distribution includes THIRD-PARTY.txt and COPYRIGHT-library.html.

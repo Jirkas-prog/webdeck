@@ -1,5 +1,9 @@
 # Developing WebDeck
 
+## Project library
+
+The embedded library uses `src/ui/shelf.js` and `src/ui/shelf.css`. Keep project commands in the application controller and use the existing preview surface for site content. Run `./build/Test.ps1` and `./build/Test-Preview.ps1 -Sample -Language cs` with the isolated sample projects. The icon source is `build/app.svg`. Run `node build/render-icon.cjs` with `sharp` installed to regenerate the checked-in Windows assets and copy `build/app.png` to `store/webdeck/icon.png` when refreshing the catalog.
+
 ## Window and preview behavior
 
 The shell gets its appearance from the saved preference or the Windows app theme. Keep theme tokens in the shell stylesheets and leave the site controller independent. The smoke tests in `tests/ui.js` check computed text contrast for sample content in addition to the theme selector.

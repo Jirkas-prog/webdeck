@@ -1,5 +1,11 @@
 # WebDeck user guide
 
+## Find a project and review changes
+
+Press **Ctrl+K** in the project library to focus the search field. Use the controls on a card to start, pause or stop its server. The recent commits panel has its own project selector. Open the timeline to browse revisions, with the newest commits on the left. To compare two views, capture A, switch revisions and capture B. Drag the divider to inspect the difference.
+
+The preview toolbar shows the current zoom. In wide windows you can use the adjacent minus and plus buttons. In narrow windows open the zoom menu.
+
 ## Appearance
 
 Open **Settings → Appearance**, choose **System** (default), **Light** or **Dark blue**, then select **Save**. System tracks Windows while WebDeck is open. The selection applies to the library, preview controls, timeline and dialogs. Website colors and captured images stay unchanged.

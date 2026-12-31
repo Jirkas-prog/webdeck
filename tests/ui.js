@@ -1,7 +1,7 @@
 
 // Check computed text colors against painted ancestors, including muted and disabled labels.
 function checkContrast(root) {
- const rgb=s=>s.match(/[\d.]+/g).map(Number)
+ const rgb=s=>s.match(/[\d.]+/g).map((v,i)=>Number(v)*(i<3&&s.startsWith('color(srgb ')?255:1))
  const lum=color=>rgb(color).slice(0,3).reduce((sum,v,i)=>{
    v/=255
    return sum+[.2126,.7152,.0722][i]*(v<=.04045?v/12.92:((v+.055)/1.055)**2.4)
@@ -16,7 +16,7 @@ function checkContrast(root) {
    if(el.placeholder)colors.push(getComputedStyle(el,'::placeholder').color)
    for(const color of colors){
       const a=lum(color),b=lum(bg),ratio=(Math.max(a,b)+.05)/(Math.min(a,b)+.05)
-      if(ratio<4.5)throw Error('Contrast '+el.tagName+'.'+el.className+' '+color+' on '+bg+' '+ratio.toFixed(2))
+      if(ratio<4.5)throw Error('Contrast '+el.tagName+'.'+el.className+' '+el.outerHTML.slice(0,120)+' '+color+' on '+bg+' '+ratio.toFixed(2))
    }
  }
 }
@@ -299,7 +299,7 @@ async function smoke(){
        if($('#theme').value!==mode)throw Error('Appearance was not saved')
     }
     $('#lang').value='en';click('[data-a="prefs"]')
-    await wait('english',()=>!modal.open&&$('h1')?.textContent==='My projects')
+    await wait('english',()=>!modal.open&&$('h1')?.firstChild?.textContent.trim()==='My projects'&&$('h1 .count')?.textContent==='2')
     await wait('history ready',()=>repo(1).commits.length===2)
     document.querySelectorAll('.path').forEach((el,i)=>el.textContent='D:\\Sites\\'+project(i+1).name)
     await new Promise(r=>setTimeout(r,350))
